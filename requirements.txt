@@ -1,0 +1,19 @@
+# Core agent stack
+langgraph>=0.2.0
+langchain-core>=0.3.0
+databricks-langchain>=0.1.0        # ChatDatabricks — LLM served via Databricks / AI Gateway
+pydantic>=2.6
+
+# Data access (used off-cluster / from a serving endpoint).
+# On a Databricks cluster the tools use the ambient `spark` session instead.
+databricks-sql-connector>=3.0.0
+databricks-sdk>=0.20.0
+
+# MLOps
+mlflow>=2.16.0
+
+# Config / utils
+pyyaml>=6.0
+
+# Tests
+pytest>=8.0

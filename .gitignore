@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# MLflow / local artifacts
+mlruns/
+mlartifacts/
+*.mlmodel
+
+# Env / secrets — never commit Databricks tokens
+.env
+*.env
+.databrickscfg
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Test / coverage
+.pytest_cache/
+.coverage
+htmlcov/

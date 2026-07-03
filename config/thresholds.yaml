@@ -1,0 +1,67 @@
+# Grid RCA Agent configuration.
+#
+# Table names and thresholds live here so they can be tuned / overridden per
+# environment without touching code. Load via grid_rca.config.load_config().
+
+catalog: jio_mobility_prod
+
+# Fully-qualified source tables. Keyed by (tech). The agent / SQL functions read
+# these; change here if catalog or schema differs per environment.
+tables:
+  4g:
+    grid_kpi:      jio_mobility_prod.gold.gridx_network_kpi_4g_grids_unique_po
+    session:       jio_mobility_prod.silver.nmhc_4g_intermediate_po
+    cell_kpi:      jio_mobility_prod.gold.sm_4g_daily_cell_kpi_master
+  5g:
+    grid_kpi:      jio_mobility_prod.gold.gridx_network_kpi_5g_grids_unique_po
+    session:       jio_mobility_prod.silver.nmhc_5g_intermediate_po
+    cell_kpi:      jio_mobility_prod.gold.er_5g_daily_cell_kpi_master
+
+# Schema where the UC tool functions are deployed (get_poor_grids, etc.).
+functions_schema: jio_mobility_prod.gold
+
+# TODO(thresholds): placeholder values. Tune with the RF/NOC team.
+# "Poor" grid = avg_rsrp below rsrp_dbm OR avg_throughput below throughput_mbps.
+# A serving cell is "degraded" if any of its KPIs breach the cell_* limits.
+thresholds:
+  default:
+    4g:
+      rsrp_dbm: -110.0            # below this = poor coverage
+      throughput_mbps: 5.0        # below this = poor throughput
+    5g:
+      rsrp_dbm: -105.0
+      throughput_mbps: 20.0
+  # Per-circle overrides fall back to `default` when a key is absent.
+  Mumbai:
+    4g:
+      rsrp_dbm: -108.0
+      throughput_mbps: 6.0
+    5g:
+      rsrp_dbm: -103.0
+      throughput_mbps: 25.0
+
+# Cell-level "degraded" limits (used by the classifier on cell KPI rows).
+# TODO(schema): metric column names below must match the real cell KPI tables.
+cell_health:
+  4g:
+    min_throughput_mbps: 3.0
+    max_rrc_setup_failure_pct: 5.0
+    max_prb_utilization_pct: 90.0
+  5g:
+    min_throughput_mbps: 15.0
+    max_rrc_setup_failure_pct: 5.0
+    max_prb_utilization_pct: 90.0
+
+# How many top serving cells (by session count) to inspect per grid.
+max_serving_cells: 5
+
+# Trend classification over the 7-day RSRP series.
+trend:
+  # slope (dBm/day) beyond ±flat_band is worsening / improving.
+  flat_band_dbm_per_day: 0.3
+
+# LLM endpoints (served through Databricks / AI Gateway).
+llm:
+  agent_endpoint: databricks-claude-opus-4       # TODO: set to your served endpoint
+  summarizer_endpoint: databricks-claude-opus-4
+  temperature: 0.0
