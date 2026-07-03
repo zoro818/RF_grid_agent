@@ -27,7 +27,7 @@ resources:
         - task_key: scan_4g
           python_wheel_task:
             package_name: grid_rca
-            entry_point: run            # -> grid_rca.run:main via console_scripts
+            entry_point: materialize    # -> grid_rca.materialize:main; writes the 3 tables
             parameters:
               - "--circle"
               - "{{job.parameters.circle}}"

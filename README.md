@@ -31,6 +31,36 @@ Trigger → Tool-calling agent (tools + reasoning) → structured verdict JSON
 2. **Summarizer** (`src/grid_rca/summarizer.py`) — a plain LLM call, *not* an agent. No
    tools, no decisions; pure text generation from the already-final verdict JSON.
 
+## Two-tier serving (precompute + read)
+
+The interactive path does **not** recompute from raw data. A daily batch materializes
+the evidence; interactive questions read it back and connect it.
+
+```
+06:00 daily job  ──►  compute tools (raw KPI/session tables)
+                        │  get_poor_grids → get_grid_trend → get_serving_cells → get_cell_kpis
+                        ▼
+                three materialized tables
+                  • grid_rca_poor_grids_trend    (poor grids + trend)
+                  • grid_rca_grid_serving_cells  (top-3 cells per grid)
+                  • grid_rca_cell_kpis           (normalized cell KPIs + health)
+                        │
+   user question ──►  Mode B agent  ──►  retrieval tools READ the 3 tables,
+                                          connect grid → cells → KPIs → verdict → summary
+```
+
+- **Batch writer** — [`materialize.py`](src/grid_rca/materialize.py) (`run_materialize`),
+  scheduled at 06:00 by [`jobs/daily_scan_job.yml`](jobs/daily_scan_job.yml). Table DDL
+  in [`sql/10_create_output_tables.sql`](sql/10_create_output_tables.sql), names in config.
+- **Retrieval tools** — `MaterializedTools` in [`tools.py`](src/grid_rca/tools.py): the same
+  tool shapes, but every call is a cheap lookup on a small pre-filtered table.
+- **Mode B** — `analyze_grid_materialized` / `build_materialized_agent` in
+  [`agent.py`](src/grid_rca/agent.py): connect the three tables into a verdict (deterministic
+  core + optional LLM agent for natural-language questions).
+
+Answers reflect the last 06:00 refresh (not intraday). The raw-compute path
+(`analyze_grid`) remains for one-off "check this grid right now" needs.
+
 ## Data sources (Unity Catalog)
 
 | Table | Purpose |
@@ -70,9 +100,11 @@ src/grid_rca/
   schema.py                strict pydantic output schema
   tools.py                 UC function wrappers (pluggable SQL executor)
   classifier.py            cell vs coverage vs multi-cell vs insufficient
-  agent.py                 LangGraph tool-calling agent
+  tools.py                 GridRcaTools (compute) + MaterializedTools (retrieval)
+  materialize.py           daily 06:00 batch: compute + write the 3 tables
+  agent.py                 raw-compute path + Mode B (reads materialized tables)
   summarizer.py            plain LLM report generator
-  run.py                   batch + on-demand entrypoint
+  run.py                   raw-compute batch + on-demand entrypoint
 mlops/                     MLflow backtest + model registration
 jobs/daily_scan_job.yml    Databricks Job definition
 tests/                     classifier + schema unit tests

@@ -58,6 +58,18 @@ def cell_health_limits(tech: str, cfg: dict[str, Any] | None = None) -> dict[str
     return cfg["cell_health"][_validate_tech(tech)]
 
 
+def materialized_tables(cfg: dict[str, Any] | None = None) -> dict[str, str]:
+    """Names of the precomputed tables written by the daily batch."""
+    cfg = cfg or load_config()
+    return cfg["materialized"]["tables"]
+
+
+def top_cells(cfg: dict[str, Any] | None = None) -> int:
+    """How many top serving cells per grid to materialize."""
+    cfg = cfg or load_config()
+    return int(cfg["materialized"]["top_cells"])
+
+
 def llm_config(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     cfg = cfg or load_config()
     return cfg["llm"]

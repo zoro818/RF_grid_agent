@@ -38,6 +38,32 @@ def _first_present(row: Row, keys: List[str]) -> Optional[float]:
     return None
 
 
+def extract_cell_metrics(row: Row) -> Dict[str, Optional[float]]:
+    """Pull the classifier-relevant metrics out of a raw cell KPI row.
+
+    Shared by the classifier and the materialization batch so the stored
+    `cell_kpis` table and the health logic agree on which columns matter.
+    """
+    return {metric: _first_present(row, keys) for metric, keys in _METRIC_KEYS.items()}
+
+
+def is_degraded(metrics: Dict[str, Optional[float]], tech: str, cfg: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
+    """Given already-extracted metrics, return (healthy, summary)."""
+    cfg = cfg or config.load_config()
+    limits = config.cell_health_limits(tech, cfg)
+    breaches: List[str] = []
+    tput = metrics.get("throughput_mbps")
+    rrc = metrics.get("rrc_setup_failure_pct")
+    prb = metrics.get("prb_utilization_pct")
+    if tput is not None and tput < limits["min_throughput_mbps"]:
+        breaches.append(f"throughput {tput:.1f} < {limits['min_throughput_mbps']} Mbps")
+    if rrc is not None and rrc > limits["max_rrc_setup_failure_pct"]:
+        breaches.append(f"RRC setup failure {rrc:.1f}% > {limits['max_rrc_setup_failure_pct']}%")
+    if prb is not None and prb > limits["max_prb_utilization_pct"]:
+        breaches.append(f"PRB utilization {prb:.1f}% > {limits['max_prb_utilization_pct']}%")
+    return (not breaches, "healthy" if not breaches else "; ".join(breaches))
+
+
 # --------------------------------------------------------------------------- #
 # Trend
 # --------------------------------------------------------------------------- #
@@ -86,7 +112,6 @@ def assess_cell_health(
     unhealthy=False AND flagged so the caller can fall to insufficient_data.
     """
     cfg = cfg or config.load_config()
-    limits = config.cell_health_limits(tech, cfg)
     evidence: List[str] = []
 
     if not kpi_rows:
@@ -100,22 +125,9 @@ def assess_cell_health(
             [f"cell {cell_id}: no KPI data for the target date"],
         )
 
-    row = kpi_rows[0]
-    throughput = _first_present(row, _METRIC_KEYS["throughput_mbps"])
-    rrc_fail = _first_present(row, _METRIC_KEYS["rrc_setup_failure_pct"])
-    prb_util = _first_present(row, _METRIC_KEYS["prb_utilization_pct"])
-
-    breaches: List[str] = []
-    if throughput is not None and throughput < limits["min_throughput_mbps"]:
-        breaches.append(f"throughput {throughput:.1f} < {limits['min_throughput_mbps']} Mbps")
-    if rrc_fail is not None and rrc_fail > limits["max_rrc_setup_failure_pct"]:
-        breaches.append(f"RRC setup failure {rrc_fail:.1f}% > {limits['max_rrc_setup_failure_pct']}%")
-    if prb_util is not None and prb_util > limits["max_prb_utilization_pct"]:
-        breaches.append(f"PRB utilization {prb_util:.1f}% > {limits['max_prb_utilization_pct']}%")
-
-    healthy = not breaches
-    summary = "healthy" if healthy else "; ".join(breaches)
-    if breaches:
+    metrics = extract_cell_metrics(kpi_rows[0])
+    healthy, summary = is_degraded(metrics, tech, cfg)
+    if not healthy:
         evidence.append(f"cell {cell_id} degraded: {summary}")
 
     return (

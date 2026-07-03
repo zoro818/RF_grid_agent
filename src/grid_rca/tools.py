@@ -169,3 +169,62 @@ class GridRcaTools:
             f"({_q_str(cell_id_val)}, {_q_str(circle)}, {_q_date(target_date)})"
         )
         return self.executor.query(sql)
+
+
+class MaterializedTools:
+    """Read-side tools for Mode B: fetch precomputed rows from the materialized
+    tables (written by the daily batch) instead of computing from raw sources.
+
+    Same shape as GridRcaTools but every call is a cheap lookup on a small,
+    pre-filtered table. The agent connects the three results into a verdict.
+    """
+
+    def __init__(
+        self,
+        executor: Optional[SqlExecutor] = None,
+        cfg: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        self.executor = executor or default_executor()
+        self.cfg = cfg or config.load_config()
+        tbls = config.materialized_tables(self.cfg)
+        self._t_grids = _ident(tbls["poor_grids_trend"])
+        self._t_cells = _ident(tbls["grid_serving_cells"])
+        self._t_kpis = _ident(tbls["cell_kpis"])
+
+    def get_poor_grids(self, circle: str, tech: str, date: str) -> List[Row]:
+        """All poor grids (with trend) stored for a circle/tech/date."""
+        sql = (
+            f"SELECT * FROM {self._t_grids} "
+            f"WHERE circle_code = {_q_str(circle)} AND tech = {_q_str(tech)} "
+            f"AND date = {_q_date(date)}"
+        )
+        return self.executor.query(sql)
+
+    def get_grid(self, geohash7_val: str, tech: str, circle: str, date: str) -> Optional[Row]:
+        """The stored poor-grid+trend row for one grid (or None)."""
+        sql = (
+            f"SELECT * FROM {self._t_grids} "
+            f"WHERE geohash7 = {_q_str(geohash7_val)} AND tech = {_q_str(tech)} "
+            f"AND circle_code = {_q_str(circle)} AND date = {_q_date(date)}"
+        )
+        rows = self.executor.query(sql)
+        return rows[0] if rows else None
+
+    def get_serving_cells(self, geohash7_val: str, tech: str, circle: str, date: str) -> List[Row]:
+        """Stored top-N serving cells for a grid, ordered by rank."""
+        sql = (
+            f"SELECT * FROM {self._t_cells} "
+            f"WHERE geohash7 = {_q_str(geohash7_val)} AND tech = {_q_str(tech)} "
+            f"AND circle_code = {_q_str(circle)} AND date = {_q_date(date)} "
+            f"ORDER BY rank"
+        )
+        return self.executor.query(sql)
+
+    def get_cell_kpis(self, cell_id_val: str, tech: str, circle: str, date: str) -> List[Row]:
+        """Stored (normalized) KPIs + health for one cell."""
+        sql = (
+            f"SELECT * FROM {self._t_kpis} "
+            f"WHERE cell_id = {_q_str(cell_id_val)} AND tech = {_q_str(tech)} "
+            f"AND circle_code = {_q_str(circle)} AND date = {_q_date(date)}"
+        )
+        return self.executor.query(sql)
