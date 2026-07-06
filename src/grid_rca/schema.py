@@ -6,7 +6,7 @@ exactly this shape; the summarizer only ever reads it.
 from __future__ import annotations
 
 from enum import Enum
-from typing import List
+from typing import Dict, List
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -59,3 +59,36 @@ class GridVerdict(BaseModel):
     # Specific data points that led to the verdict — never just the label.
     evidence: List[str] = Field(default_factory=list)
     recommended_owner: Owner
+
+
+class GridHeadline(BaseModel):
+    """One line in the circle summary's "worst grids" list."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    geohash7: str
+    verdict: str
+    trend_direction: str
+    confidence: float = Field(ge=0.0, le=1.0)
+    reason: str = ""  # the leading evidence line for this grid
+
+
+class CircleSummary(BaseModel):
+    """Aggregated daily performance summary for a whole circle/tech/date.
+
+    Produced by aggregating every poor grid's GridVerdict; the summarizer turns
+    it into prose. Counts are keyed by the verdict / owner / trend enum values.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    circle: str
+    tech: str
+    date: str
+    generated_at: str
+
+    total_poor_grids: int = Field(ge=0)
+    by_verdict: Dict[str, int] = Field(default_factory=dict)
+    by_owner: Dict[str, int] = Field(default_factory=dict)
+    by_trend: Dict[str, int] = Field(default_factory=dict)
+    worst_grids: List[GridHeadline] = Field(default_factory=list)

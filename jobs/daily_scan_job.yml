@@ -1,51 +1,63 @@
-# Databricks Job — daily Grid RCA batch scan for Mumbai.
+# Databricks Jobs for Grid RCA (Mumbai). Two scheduled jobs:
+#   1. grid_rca_materialize  @ 06:00 — compute + write the 3 intermediate tables.
+#   2. grid_rca_daily_summary @ 08:00 — read those tables, aggregate, brief the circle.
+# The 08:00 gap gives the 06:00 batch time to finish before the summary reads it.
+#
 # Deploy with the Databricks CLI:  databricks bundle deploy   (if using DABs)
 # or import via the Jobs UI / `databricks jobs create --json`.
-#
-# TODO: set existing_cluster_id or job_cluster, the git source, and notification targets.
+# TODO: set existing_cluster_id or job_cluster, the git/wheel source, and notifications.
 resources:
   jobs:
-    grid_rca_daily_scan:
-      name: grid_rca_daily_scan_mumbai
-      tags:
-        project: grid_rca
-        circle: mumbai
+
+    grid_rca_materialize:
+      name: grid_rca_materialize_mumbai
+      tags: {project: grid_rca, circle: mumbai, stage: materialize}
       schedule:
-        # 06:00 IST daily. Cron is quartz; timezone explicit.
-        quartz_cron_expression: "0 0 6 * * ?"
+        quartz_cron_expression: "0 0 6 * * ?"   # 06:00 daily
         timezone_id: Asia/Kolkata
         pause_status: UNPAUSED
       email_notifications:
-        on_failure:
-          - noc-rca-alerts@example.com   # TODO: real distribution list
+        on_failure: ["noc-rca-alerts@example.com"]   # TODO: real list
       parameters:
-        - name: circle
-          default: Mumbai
-        - name: tech
-          default: 4g
+        - {name: circle, default: Mumbai}
       tasks:
-        - task_key: scan_4g
+        - task_key: materialize_4g
           python_wheel_task:
             package_name: grid_rca
-            entry_point: materialize    # -> grid_rca.materialize:main; writes the 3 tables
-            parameters:
-              - "--circle"
-              - "{{job.parameters.circle}}"
-              - "--tech"
-              - "4g"
-              - "--date"
-              - "{{job.start_time.iso_date}}"
-          # TODO: attach compute + libraries (the built wheel or a git source).
-        - task_key: scan_5g
-          depends_on:
-            - task_key: scan_4g
+            entry_point: materialize            # -> grid_rca.materialize:main
+            parameters: ["--circle", "{{job.parameters.circle}}", "--tech", "4g",
+                         "--date", "{{job.start_time.iso_date}}"]
+          # TODO: attach compute + libraries (built wheel or git source).
+        - task_key: materialize_5g
+          depends_on: [{task_key: materialize_4g}]
           python_wheel_task:
             package_name: grid_rca
-            entry_point: run
-            parameters:
-              - "--circle"
-              - "{{job.parameters.circle}}"
-              - "--tech"
-              - "5g"
-              - "--date"
-              - "{{job.start_time.iso_date}}"
+            entry_point: materialize
+            parameters: ["--circle", "{{job.parameters.circle}}", "--tech", "5g",
+                         "--date", "{{job.start_time.iso_date}}"]
+
+    grid_rca_daily_summary:
+      name: grid_rca_daily_summary_mumbai
+      tags: {project: grid_rca, circle: mumbai, stage: summary}
+      schedule:
+        quartz_cron_expression: "0 0 8 * * ?"   # 08:00 daily (after materialize)
+        timezone_id: Asia/Kolkata
+        pause_status: UNPAUSED
+      email_notifications:
+        on_failure: ["noc-rca-alerts@example.com"]   # TODO: real list
+      parameters:
+        - {name: circle, default: Mumbai}
+      tasks:
+        - task_key: summary_4g
+          python_wheel_task:
+            package_name: grid_rca
+            entry_point: daily-summary          # -> grid_rca.daily_summary:main
+            parameters: ["--circle", "{{job.parameters.circle}}", "--tech", "4g",
+                         "--date", "{{job.start_time.iso_date}}"]
+        - task_key: summary_5g
+          depends_on: [{task_key: summary_4g}]
+          python_wheel_task:
+            package_name: grid_rca
+            entry_point: daily-summary
+            parameters: ["--circle", "{{job.parameters.circle}}", "--tech", "5g",
+                         "--date", "{{job.start_time.iso_date}}"]

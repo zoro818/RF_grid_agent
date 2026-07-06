@@ -9,7 +9,7 @@ import json
 from typing import Any, Dict, List, Optional, Union
 
 from . import config
-from .schema import GridVerdict
+from .schema import CircleSummary, GridVerdict
 
 _SUMMARY_SYSTEM = """\
 You write short, factual root-cause summaries for a telecom NOC dashboard.
@@ -57,5 +57,46 @@ def summarize(
 
     resp = llm.invoke(
         [SystemMessage(content=_SUMMARY_SYSTEM), HumanMessage(content=build_prompt(verdicts))]
+    )
+    return getattr(resp, "content", str(resp))
+
+
+_CIRCLE_SUMMARY_SYSTEM = """\
+You write a short daily network-health briefing for a telecom circle, for the NOC.
+You receive an aggregated summary (already computed — do not recount) with the total
+number of poor-performing grids and breakdowns by root cause, owner, and trend, plus
+a list of the worst grids.
+
+Write 3-6 sentences of plain prose:
+  * lead with the headline — how many grids are poor today and the overall picture,
+  * break down the causes (how many are cell issues vs coverage issues vs multi-cell),
+  * call out who should act (cell ops vs planning vs escalation) and the worst grids by name.
+Use only the numbers provided. No bullet lists, no preamble, no invented figures.
+"""
+
+
+def summarize_circle(
+    summary: Union[CircleSummary, Dict[str, Any]],
+    cfg: Optional[Dict[str, Any]] = None,
+    llm: Any | None = None,
+) -> str:
+    """Generate the circle-level daily briefing from an aggregated CircleSummary."""
+    payload = summary.model_dump() if isinstance(summary, CircleSummary) else summary
+    cfg = cfg or config.load_config()
+
+    if llm is None:
+        from databricks_langchain import ChatDatabricks  # lazy import
+
+        llm_cfg = config.llm_config(cfg)
+        llm = ChatDatabricks(
+            endpoint=llm_cfg["summarizer_endpoint"],
+            temperature=llm_cfg.get("temperature", 0.0),
+        )
+
+    from langchain_core.messages import HumanMessage, SystemMessage  # lazy import
+
+    prompt = "Daily circle summary to brief:\n\n" + json.dumps(payload, indent=2, default=str)
+    resp = llm.invoke(
+        [SystemMessage(content=_CIRCLE_SUMMARY_SYSTEM), HumanMessage(content=prompt)]
     )
     return getattr(resp, "content", str(resp))

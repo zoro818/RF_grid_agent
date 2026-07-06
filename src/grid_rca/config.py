@@ -70,6 +70,12 @@ def top_cells(cfg: dict[str, Any] | None = None) -> int:
     return int(cfg["materialized"]["top_cells"])
 
 
+def summary_top_grids(cfg: dict[str, Any] | None = None) -> int:
+    """How many worst grids to name in the daily circle summary."""
+    cfg = cfg or load_config()
+    return int(cfg.get("summary_top_grids", 5))
+
+
 def llm_config(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     cfg = cfg or load_config()
     return cfg["llm"]

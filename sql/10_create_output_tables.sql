@@ -44,3 +44,17 @@ CREATE TABLE IF NOT EXISTS jio_mobility_prod.gold.grid_rca_cell_kpis (
     kpi_summary             STRING,
     computed_at             TIMESTAMP
 ) USING DELTA;
+
+-- 4. Circle-level daily briefing, written by the 08:00 summary run.
+CREATE TABLE IF NOT EXISTS jio_mobility_prod.gold.grid_rca_daily_summary (
+    circle_code       STRING,
+    tech              STRING,
+    date              DATE,
+    total_poor_grids  INT,
+    cell_issue        INT,
+    coverage_issue    INT,
+    multi_cell_issue  INT,
+    insufficient_data INT,
+    report_text       STRING,        -- the plain-language briefing (LLM)
+    generated_at      TIMESTAMP
+) USING DELTA;

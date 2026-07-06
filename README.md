@@ -61,6 +61,20 @@ the evidence; interactive questions read it back and connect it.
 Answers reflect the last 06:00 refresh (not intraday). The raw-compute path
 (`analyze_grid`) remains for one-off "check this grid right now" needs.
 
+### Daily circle summary (08:00 run)
+
+A second scheduled run at **08:00** (after the 06:00 batch) answers the fixed question
+*"how did the circle perform today?"* — [`daily_summary.py`](src/grid_rca/daily_summary.py):
+
+1. reads the materialized tables → connects a verdict for every poor grid (no recompute),
+2. **aggregates** them (`build_circle_summary`): total poor grids, counts by cause
+   (cell / coverage / multi-cell), by owner, by trend, and the worst grids with reasons,
+3. the summarizer (`summarize_circle`) turns that into a plain-language NOC briefing,
+4. writes it to `grid_rca_daily_summary` (one row per circle/tech/date).
+
+Scheduled by the `grid_rca_daily_summary` job in
+[`jobs/daily_scan_job.yml`](jobs/daily_scan_job.yml).
+
 ## Data sources (Unity Catalog)
 
 | Table | Purpose |
@@ -102,8 +116,9 @@ src/grid_rca/
   classifier.py            cell vs coverage vs multi-cell vs insufficient
   tools.py                 GridRcaTools (compute) + MaterializedTools (retrieval)
   materialize.py           daily 06:00 batch: compute + write the 3 tables
+  daily_summary.py         daily 08:00 circle briefing (aggregate + prose)
   agent.py                 raw-compute path + Mode B (reads materialized tables)
-  summarizer.py            plain LLM report generator
+  summarizer.py            per-grid + circle-level LLM report generators
   run.py                   raw-compute batch + on-demand entrypoint
 mlops/                     MLflow backtest + model registration
 jobs/daily_scan_job.yml    Databricks Job definition

@@ -29,6 +29,11 @@ materialized:
     poor_grids_trend:   jio_mobility_prod.gold.grid_rca_poor_grids_trend
     grid_serving_cells: jio_mobility_prod.gold.grid_rca_grid_serving_cells
     cell_kpis:          jio_mobility_prod.gold.grid_rca_cell_kpis
+    # Circle-level daily briefing, written by the 08:00 summary run.
+    daily_summary:      jio_mobility_prod.gold.grid_rca_daily_summary
+
+# How many worst grids to name in the daily circle summary.
+summary_top_grids: 5
 
 # TODO(thresholds): placeholder values. Tune with the RF/NOC team.
 # "Poor" grid = avg_rsrp below rsrp_dbm OR avg_throughput below throughput_mbps.
