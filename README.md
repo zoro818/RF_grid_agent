@@ -63,17 +63,26 @@ Answers reflect the last 06:00 refresh (not intraday). The raw-compute path
 
 ### Daily circle summary (08:00 run)
 
-A second scheduled run at **08:00** (after the 06:00 batch) answers the fixed question
-*"how did the circle perform today?"* — [`daily_summary.py`](src/grid_rca/daily_summary.py):
+At **08:00** (after the 06:00 batch) a fixed question is sent to the tool-calling
+agent — *"summarize the circle's network performance: how many grids are poor and
+why?"* — and **the agent decides which tools to call** to answer it
+([`daily_summary.py`](src/grid_rca/daily_summary.py), run with `--agent`):
 
-1. reads the materialized tables → connects a verdict for every poor grid (no recompute),
-2. **aggregates** them (`build_circle_summary`): total poor grids, counts by cause
-   (cell / coverage / multi-cell), by owner, by trend, and the worst grids with reasons,
-3. the summarizer (`summarize_circle`) turns that into a plain-language NOC briefing,
-4. writes it to `grid_rca_daily_summary` (one row per circle/tech/date).
+1. `circle_summary_question(...)` builds the question,
+2. the LLM agent (`build_materialized_agent`) picks tools (`list_poor_grids`,
+   `get_serving_cells`, `get_cell_kpis` …), reads the materialized tables, and writes
+   the briefing itself,
+3. the numeric columns (counts by cause) are still computed deterministically from the
+   tables so the summary table stays queryable,
+4. both are written to `grid_rca_daily_summary` (one row per circle/tech/date).
 
 Scheduled by the `grid_rca_daily_summary` job in
-[`jobs/daily_scan_job.yml`](jobs/daily_scan_job.yml).
+[`jobs/daily_scan_job.yml`](jobs/daily_scan_job.yml). Ask the same question interactively
+any time with [`ask.py`](src/grid_rca/ask.py):
+`python -m grid_rca.ask --question "summarize Mumbai 4g for 2026-07-06"`.
+
+> Dropping `--agent` falls back to deterministic aggregation + a plain `summarize_circle`
+> call — useful for reproducible backfills where you don't want the LLM deciding tools.
 
 ## Data sources (Unity Catalog)
 

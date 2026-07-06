@@ -1,5 +1,5 @@
 """Tests for the circle-level daily summary aggregation (no LLM, no Spark)."""
-from grid_rca.daily_summary import build_circle_summary
+from grid_rca.daily_summary import build_circle_summary, circle_summary_question, run_daily_summary
 from grid_rca.schema import GridVerdict, Owner, TrendDirection, Verdict
 
 CFG = {"summary_top_grids": 3}
@@ -53,3 +53,37 @@ def test_summary_round_trips_json():
     from grid_rca.schema import CircleSummary
     dumped = s.model_dump()
     assert CircleSummary(**dumped).model_dump() == dumped
+
+
+def test_circle_summary_question_mentions_circle_tech_date():
+    q = circle_summary_question("Mumbai", "4g", "2026-07-06")
+    assert "Mumbai" in q and "4g" in q and "2026-07-06" in q and "tools" in q.lower()
+
+
+class _FakeMTools:
+    """No poor grids stored -> deterministic summary is empty, but the agent still runs."""
+
+    def get_poor_grids(self, circle, tech, date):
+        return []
+
+
+class _FakeAgent:
+    def __init__(self):
+        self.seen = None
+
+    def invoke(self, state):
+        self.seen = state
+        class Msg:
+            content = "Mumbai 4g: 2 grids poor, 1 cell issue, 1 coverage issue. (agent)"
+        return {"messages": [("user", "q"), Msg()]}
+
+
+def test_agent_driven_summary_uses_agent_output(monkeypatch):
+    agent = _FakeAgent()
+    summary, report = run_daily_summary(
+        circle="Mumbai", tech="4g", date="2026-07-06", cfg=CFG,
+        mtools=_FakeMTools(), use_agent=True, agent=agent, write=False,
+    )
+    # The report text came from the agent, and the fixed question reached it.
+    assert report == "Mumbai 4g: 2 grids poor, 1 cell issue, 1 coverage issue. (agent)"
+    assert "Summarize Mumbai 4g" in agent.seen["messages"][0][1]

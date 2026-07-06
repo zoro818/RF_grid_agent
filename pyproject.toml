@@ -28,6 +28,7 @@ dev = ["pytest>=8.0"]
 run = "grid_rca.run:main"
 materialize = "grid_rca.materialize:main"
 daily-summary = "grid_rca.daily_summary:main"
+ask = "grid_rca.ask:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

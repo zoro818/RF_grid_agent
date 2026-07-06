@@ -52,12 +52,13 @@ resources:
           python_wheel_task:
             package_name: grid_rca
             entry_point: daily-summary          # -> grid_rca.daily_summary:main
+            # --agent: the tool-calling agent decides which tools to call and summarizes.
             parameters: ["--circle", "{{job.parameters.circle}}", "--tech", "4g",
-                         "--date", "{{job.start_time.iso_date}}"]
+                         "--date", "{{job.start_time.iso_date}}", "--agent"]
         - task_key: summary_5g
           depends_on: [{task_key: summary_4g}]
           python_wheel_task:
             package_name: grid_rca
             entry_point: daily-summary
             parameters: ["--circle", "{{job.parameters.circle}}", "--tech", "5g",
-                         "--date", "{{job.start_time.iso_date}}"]
+                         "--date", "{{job.start_time.iso_date}}", "--agent"]
